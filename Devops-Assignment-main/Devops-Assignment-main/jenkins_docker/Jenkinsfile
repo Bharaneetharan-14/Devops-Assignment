@@ -1,0 +1,48 @@
+pipeline {
+  agent any
+
+  environment {
+    IMAGE_NAME = "local/jenkins-sample-app:${BUILD_NUMBER}"
+    CONTAINER_NAME = "jenkins-sample-app"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Test') {
+      steps {
+        sh '''
+          docker run --rm             -v "$WORKSPACE/app:/app"             -w /app             python:3.11-slim             sh -c "pip install -r requirements.txt && pytest -q"
+        '''
+      }
+    }
+
+    stage('Build Docker Image') {
+      steps {
+        sh 'docker build -t $IMAGE_NAME app'
+      }
+    }
+
+    stage('Deploy Container') {
+      steps {
+        sh '''
+          docker rm -f $CONTAINER_NAME || true
+          docker run -d --name $CONTAINER_NAME -p 5001:5000 $IMAGE_NAME
+        '''
+      }
+    }
+  }
+
+  post {
+    success {
+      echo 'Build and deployment completed successfully.'
+    }
+    failure {
+      echo 'Build failed. Check the Jenkins console output.'
+    }
+  }
+}
